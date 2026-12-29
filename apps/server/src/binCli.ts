@@ -358,18 +358,36 @@ function subcommandsToLoad(args: ReadonlyArray<string>): "all" | ReadonlySet<str
     : new Set(args);
 }
 
+const unavailableLocally = new Set([
+  "pair",
+  "up",
+  "service",
+  "update",
+  "__service-launcher",
+  "__ssh-helper",
+  "environment",
+]);
+
 async function buildCli({
+  localOnly = false,
   cloudEnabled = hasCloudPublicConfig,
   args,
 }: {
+  readonly localOnly?: boolean;
   readonly cloudEnabled?: boolean;
   readonly args?: ReadonlyArray<string>;
 } = {}) {
   const entries = makeSubcommandEntries(cloudEnabled);
   const selection = args === undefined ? "all" : subcommandsToLoad(args);
 
-  const subcommands: ReadonlyArray<CliSubcommand> = await Promise.all(
+  const subcommands = await Promise.all(
     entries.map((entry) => {
+      if (localOnly && unavailableLocally.has(entry.name)) {
+        return Command.make(entry.name).pipe(
+          Command.unlisted,
+          Command.withHandler(() => Effect.fail("Unavailable in the local build")),
+        );
+      }
       if (!isLazyDescriptor(entry)) return entry;
       if (selection === "all" || selection.has(entry.name)) {
         return entry.load();
@@ -384,9 +402,7 @@ async function buildCli({
   );
 
   return Command.make("t3", { ...sharedServerCommandFlags }).pipe(
-    Command.withDescription(
-      "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
-    ),
+    Command.withDescription("Run T3 Code locally and open it in your browser."),
     Command.withHandler((flags) =>
       Effect.promise(() => import("./cli/serverCommand.ts")).pipe(
         Effect.flatMap(({ runDefaultServerCommand }) => runDefaultServerCommand(flags)),
@@ -399,6 +415,7 @@ async function buildCli({
 }
 
 export const makeCli = (options?: {
+  readonly localOnly?: boolean;
   readonly cloudEnabled?: boolean;
   readonly args?: ReadonlyArray<string>;
 }) => Effect.promise(() => buildCli(options));
@@ -453,7 +470,7 @@ export function runCli() {
     Effect.catchDefect(() => Effect.succeed(true)),
     Effect.flatMap((proceed) =>
       proceed
-        ? makeCli({ args }).pipe(
+        ? makeCli({ args, localOnly: true }).pipe(
             Effect.flatMap((command) => Command.run(command, { version: packageJson.version })),
           )
         : Effect.sync(() => {

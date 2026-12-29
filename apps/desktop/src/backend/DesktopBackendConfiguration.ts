@@ -85,6 +85,10 @@ const DESKTOP_BACKEND_ENV_NAMES = [
   "T3CODE_MODE",
   "T3CODE_NO_BROWSER",
   "T3CODE_HOST",
+  "T3CODE_LAN",
+  "T3CODE_RELAY_URL",
+  "T3CODE_CLERK_PUBLISHABLE_KEY",
+  "T3CODE_CLERK_CLI_OAUTH_CLIENT_ID",
   "T3CODE_DESKTOP_WS_URL",
   "T3CODE_DESKTOP_LAN_HOST",
   "T3CODE_DESKTOP_HTTPS_ENDPOINTS",
@@ -584,6 +588,13 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       cwd: environment.backendCwd,
       env: {
         ...backendChildEnvPatch(),
+        ...(environment.platform === "darwin" && environment.isPackaged
+          ? {
+              T3CODE_HOME: environment.baseDir,
+              VITE_DEV_SERVER_URL: undefined,
+              T3CODE_DEV_SEED: "0",
+            }
+          : {}),
         __COMPAT_LAYER: withoutWindowsDetectorLayers(hostEnv.__COMPAT_LAYER),
         ELECTRON_RUN_AS_NODE: "1",
         T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",

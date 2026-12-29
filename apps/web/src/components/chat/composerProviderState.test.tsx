@@ -1,3 +1,7 @@
+import {
+  supportsLocalAutomaticEffort,
+  updateExplicitTrait,
+} from "@t3tools/client-runtime/model-traits";
 import { describe, expect, it } from "vite-plus/test";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -52,6 +56,29 @@ function selections(
 }
 
 describe("getComposerProviderState", () => {
+  it("dispatches only explicit traits for J2 main models and keeps a manual default explicit", () => {
+    const speed = selections(["serviceTier", "fast"]);
+    const manual = selections(["serviceTier", "fast"], ["reasoningEffort", "medium"]);
+    for (const model of ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]) {
+      expect(supportsLocalAutomaticEffort("codex", model)).toBe(true);
+      expect(supportsLocalAutomaticEffort("other", model)).toBe(false);
+      const models = modelWith([
+        selectDescriptor("serviceTier", [{ id: "fast", label: "Fast" }]),
+        selectDescriptor("reasoningEffort", [{ id: "medium", label: "Medium", isDefault: true }]),
+      ]).map((entry) => ({ ...entry, slug: model }));
+      const dispatch = (modelOptions: ReadonlyArray<ProviderOptionSelection> | undefined) =>
+        getComposerProviderState({ provider: PROVIDER, models, model, modelOptions })
+          .modelOptionsForDispatch;
+      const automatic = updateExplicitTrait(manual, "reasoningEffort");
+      expect(dispatch(automatic)).toEqual(speed);
+      expect(dispatch(updateExplicitTrait(automatic, "reasoningEffort", "medium"))).toEqual(manual);
+      expect(
+        dispatch(updateExplicitTrait(selections(["reasoningEffort", "medium"]), "reasoningEffort")),
+      ).toBeUndefined();
+    }
+    expect(supportsLocalAutomaticEffort("codex", "gpt-5.5")).toBe(false);
+  });
+
   it("uses descriptor defaults for display without dispatching them as overrides", () => {
     const state = getComposerProviderState({
       provider: PROVIDER,

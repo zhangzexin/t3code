@@ -343,7 +343,7 @@ it.effect("mints a T3 Connect credential under the host's device approval settin
   ),
 );
 
-it.effect("unlinks on startup and refuses to link when the policy turns Connect off", () =>
+it.effect("keeps old links dormant without unlinking on local startup", () =>
   withService(
     {
       policy: { schemaVersion: 1, organization: "Example Corp", limits: { connect: false } },
@@ -355,8 +355,13 @@ it.effect("unlinks on startup and refuses to link when the policy turns Connect 
     },
     ({ link, secrets, appliedConfigs }) =>
       Effect.gen(function* () {
-        assert.isTrue(Option.isNone(yield* secrets.get(CLOUD_LINKED_USER_ID)));
-        assert.deepEqual(appliedConfigs, [null]);
+        assert.isTrue(Option.isSome(yield* secrets.get(CLOUD_LINKED_USER_ID)));
+        assert.deepEqual(appliedConfigs, []);
+        const state = yield* link.linkState();
+        assert.isFalse(state.linked);
+        assert.isNull(state.relayUrl);
+        assert.isFalse(state.managedTunnelActive);
+        assert.isFalse(yield* link.releaseManagedTunnelOnShutdown());
 
         const applyError = yield* link
           .applyRelayConfig({

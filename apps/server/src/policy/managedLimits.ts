@@ -108,7 +108,7 @@ const NOTHING_TO_CLOSE: ReadonlySet<TailscaleStderrDiagnostic | undefined> = new
  */
 export const closeTailscaleServeTo = Effect.fn("managedLimits.closeTailscaleServeTo")(function* (
   policy: PolicyDocument,
-  target: { readonly host: string; readonly port: number },
+  target: { readonly host: string; readonly port: number; readonly readOnly?: boolean },
 ) {
   if (allowsRemoteClients(policy)) return;
   // Another app holds the port, so its routes are not ours to remove. It could let go before the
@@ -145,6 +145,12 @@ export const closeTailscaleServeTo = Effect.fn("managedLimits.closeTailscaleServ
   );
   const found = yield* readRoutes;
   if (found.length === 0) return;
+  if (target.readOnly) {
+    return yield* refuseRemoteClients(
+      policy,
+      "existing Tailscale route targets this port, choose a different port",
+    );
+  }
   // `off` acts on the machine's current name, so a web route under a former name stays.
   const currentName = found.some((route) => route.mount !== undefined && route.owner === undefined)
     ? yield* readTailscaleStatus.pipe(

@@ -6,6 +6,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@t3tools/shared/Net";
 import { resolveGitWorktreePath, resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { isLocalDevelopmentUrl } from "@t3tools/shared/hostClassification";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Config from "effect/Config";
@@ -186,6 +187,12 @@ export class DevRunnerProcessExitError extends Schema.TaggedError<DevRunnerProce
 ) {
   override get message(): string {
     return `Dev-runner process exited with code ${this.exitCode} in mode "${this.mode}".`;
+  }
+}
+
+export class LocalOnlyError extends Schema.TaggedError<LocalOnlyError>()("LocalOnlyError", {}) {
+  override get message(): string {
+    return "Local build requires loopback and disables --share";
   }
 }
 
@@ -773,6 +780,13 @@ interface DevRunnerCliInput {
 export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput")(function* (
   input: DevRunnerCliInput,
 ) {
+  if (
+    input.share ||
+    (input.devUrl !== undefined && !isLocalDevelopmentUrl(input.devUrl)) ||
+    (input.host !== undefined && !["localhost", "127.0.0.1", "::1"].includes(input.host))
+  ) {
+    return yield* new LocalOnlyError();
+  }
   const { portOffset, devInstance } = yield* OffsetConfig.pipe(
     Effect.mapError(
       (cause) =>
@@ -950,7 +964,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // After sharing, so the warm step sees the same bundled-dev env as Vite.
   yield* prepareFirstStart({
     mode: input.mode,
-    seed: input.seed !== false,
+    seed: false,
     worktreeHome: baseDir === worktreeHome ? worktreeHome : undefined,
     env,
   });
@@ -1066,15 +1080,11 @@ const devRunnerCli = Command.make("dev-runner", {
     Flag.withDefault(false),
   ),
   share: Flag.Boolean("share").pipe(
-    Flag.withDescription(
-      "Publish the web dev server on this machine's tailnet over HTTPS (via `tailscale serve`) and print the pairing URL for it. Removed again on exit.",
-    ),
+    Flag.withDescription("Unavailable in this local build."),
     Flag.withDefault(false),
   ),
   seed: Flag.Boolean("seed").pipe(
-    Flag.withDescription(
-      "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.",
-    ),
+    Flag.withDescription("Ignored in this build. Automatic seeding is disabled."),
     Flag.withFallbackConfig(optionalBooleanConfig("T3CODE_DEV_SEED")),
   ),
   built: Flag.Boolean("built").pipe(

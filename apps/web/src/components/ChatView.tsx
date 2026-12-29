@@ -135,6 +135,7 @@ import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
+import { LocalModelPanel } from "./chat/LocalModelPanel";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -4285,6 +4286,20 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
+        {!embedded &&
+        !poppedOut &&
+        !backgroundThread &&
+        !rightPanelMaximized &&
+        activeThread.environmentId === primaryEnvironment?.environmentId &&
+        environmentId === activeThread.environmentId &&
+        window.desktopBridge?.getLocalModelStatus ? (
+          <LocalModelPanel
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            rootThreadId={activeThread.lineage.rootThreadId ?? activeThread.id}
+            read={window.desktopBridge.getLocalModelStatus}
+          />
+        ) : null}
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
             findOptions={{

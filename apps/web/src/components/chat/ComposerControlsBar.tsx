@@ -41,6 +41,7 @@ const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-for
 
 export function ComposerControlsBar(props: {
   environmentId: EnvironmentId;
+  localAutomaticEffort?: boolean;
   workspaceCwd: string | null;
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
@@ -156,6 +157,7 @@ export function ComposerControlsBar(props: {
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
+    localAutomaticEffort: props.localAutomaticEffort === true,
     instanceId: selectedInstanceId,
     ...(routeKind === "server"
       ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }

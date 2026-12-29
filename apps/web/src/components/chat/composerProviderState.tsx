@@ -42,6 +42,7 @@ type ComposerProviderState = {
 };
 
 type ComposerTraitsTarget = {
+  localAutomaticEffort?: boolean;
   provider: ProviderDriverKind;
   instanceId: ProviderInstanceId;
   threadRef?: ScopedThreadRef | undefined;

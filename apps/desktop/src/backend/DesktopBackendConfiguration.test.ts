@@ -229,6 +229,21 @@ const withPackagedWslHarness = <A, E, R>(
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 describe("DesktopBackendConfiguration", () => {
+  it.effect("pins the packaged Mac trial server home even when the shell supplies another", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const primary = yield* configuration.resolvePrimary;
+        assert.equal(primary.env.T3CODE_HOME, environment.baseDir);
+        assert.equal(primary.env.T3CODE_HOME, primary.bootstrap.t3Home);
+        assert.equal(primary.env.T3CODE_DEV_SEED, "0");
+        assert.isTrue(Object.hasOwn(primary.env, "VITE_DEV_SERVER_URL"));
+        assert.isUndefined(primary.env.VITE_DEV_SERVER_URL);
+      }),
+    ),
+  );
+
   it.effect("resolvePrimary produces a stable scoped bootstrap token", () =>
     withHarness(
       Effect.gen(function* () {

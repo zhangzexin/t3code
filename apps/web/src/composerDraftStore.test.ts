@@ -1864,7 +1864,7 @@ describe("composerDraftStore modelSelection", () => {
         status: "ready",
         auth: { status: "authenticated" },
         checkedAt: "2026-01-01T00:00:00.000Z",
-        models: ["gpt-5.4", "gpt-5.3-codex"].map((slug) => ({
+        models: ["gpt-5.4", "gpt-5.3-codex", "gpt-6.3-astra"].map((slug) => ({
           slug,
           name: slug,
           isCustom: false,
@@ -1877,8 +1877,13 @@ describe("composerDraftStore modelSelection", () => {
     const threadSelection = modelSelection(CODEX_DRIVER, "gpt-5.3-codex", {
       reasoningEffort: "low",
     });
-    const effective = (threadStarted: boolean, baseSelection = threadSelection) => {
+    const effective = (
+      threadStarted: boolean,
+      baseSelection = threadSelection,
+      localMainThread = false,
+    ) => {
       const state = deriveEffectiveComposerModelState({
+        localMainThread,
         draft: useComposerDraftStore.getState().getComposerDraft(threadRef),
         threadStarted,
         providers,
@@ -1919,6 +1924,18 @@ describe("composerDraftStore modelSelection", () => {
         model: "gpt-5.4",
         options: toSelections({ reasoningEffort: "high" }),
       });
+    });
+
+    it("does not restore the thread effort while an explicit clear awaits confirmation", () => {
+      const model = "gpt-6.3-astra";
+      const base = modelSelection(CODEX_DRIVER, model, { reasoningEffort: "xhigh" });
+      useComposerDraftStore.getState().setProviderModelOptions(threadRef, CODEX_DRIVER, undefined, {
+        instanceId: CODEX_INSTANCE,
+        model,
+        persistSticky: true,
+      });
+      expect(effective(true, base)).toEqual({ model, options: base.options });
+      expect(effective(true, base, true)).toEqual({ model, options: [] });
     });
 
     it("keeps the thread's model when traits change over a seed", () => {

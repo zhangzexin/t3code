@@ -37,6 +37,7 @@ import {
   HTML_RENDER_SELECTION_SCRIPT,
   injectHtmlRenderBootstrap,
 } from "@t3tools/shared/htmlRender";
+import { createModelCapabilities } from "@t3tools/shared/model";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import type * as Context from "effect/Context";
@@ -2035,4 +2036,149 @@ it("the Cite shortcut quotes HTML preview text when the last input in the chat w
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Revenue");
   // regression: #67468
   await expect.element(page.getByPlaceholder("Add an optional comment...")).toBeVisible();
+});
+
+it("delivers a local automatic turn without reintroducing the previous effort", async () => {
+  const model = "gpt-6.3-astra";
+  const name = "GPT-6.3 Astra";
+  const fast = { id: "serviceTier", value: "fast" };
+  const thread = threadWithHistory("workbench", 1, {
+    instanceId: ProviderInstanceId.make("codex"),
+    model,
+    options: [fast, { id: "reasoningEffort", value: "high" }],
+  });
+  const capabilities = createModelCapabilities({
+    optionDescriptors: [
+      {
+        id: "reasoningEffort",
+        label: "Effort",
+        type: "select",
+        currentValue: "medium",
+        options: [
+          { id: "low", label: "Low" },
+          { id: "medium", label: "Medium", isDefault: true },
+          { id: "high", label: "High" },
+        ],
+      },
+      {
+        id: "serviceTier",
+        label: "Speed",
+        type: "select",
+        currentValue: "default",
+        options: [
+          { id: "default", label: "Standard", isDefault: true },
+          { id: "fast", label: "Fast" },
+        ],
+      },
+    ],
+  });
+  using _env = installFakeEnvironment([thread, threadWithHistory("start", 1)], {
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        models: [{ slug: model, name, isCustom: false, capabilities }, ...CODEX_PROVIDER.models],
+      },
+    ],
+    settings: { promptSuggestionsEnabled: false },
+    acceptCommands: true,
+  });
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1180, 820);
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/start");
+  await expect.element(page.getByText("Answer 0 for start.")).toBeVisible();
+  const updatedAt = "2026-12-29T16:45:00Z";
+  const pool = { remaining: 30, checkedAt: updatedAt, stale: false, windows: [] };
+  const main = {
+    threadId: thread.id,
+    rootThreadId: thread.id,
+    role: "main",
+    status: "running",
+    source: "actual",
+    model,
+    effort: "high",
+    requestedEffort: "medium",
+    startedAt: updatedAt,
+  };
+  using _bridge = stubGlobal("desktopBridge", {
+    getLocalEnvironmentBearerToken: async () => null,
+    getLocalEnvironmentEnabled: () => true,
+    getLocalEnvironmentBootstraps: () => [],
+    getWindowZoomFactor: () => 1,
+    getLocalModelStatus: async () => ({
+      version: 1,
+      environmentId: ENVIRONMENT_ID,
+      updatedAt,
+      pools: { codex: pool, claude: { ...pool, remaining: 0 }, gemini: { ...pool, remaining: 70 } },
+      today: { [model]: 2, "gemini-4-neon": 1 },
+      runs: [
+        {
+          ...main,
+          switches: [
+            {
+              role: "architecture_review",
+              original: "claude-opus-5-5",
+              target: "gemini-4-neon",
+              reason: "exhausted",
+              status: "completed",
+            },
+          ],
+        },
+        {
+          ...main,
+          threadId: "child%3A1",
+          role: "child",
+          model: "gemini-4-neon",
+          status: "completed",
+          effort: "medium",
+          source: "requested",
+        },
+      ],
+    }),
+  });
+  await _app.router.navigate({ href: "/" + ENVIRONMENT_ID + "/" + thread.id });
+  await expect.element(page.getByText("Answer 0 for workbench.")).toBeVisible();
+  const panel = page.getByRole("button", { name: /模型动态/ });
+  await panel.click();
+  await expect.element(page.getByText("请求 Medium · 实际 High")).toBeVisible();
+  await expect.element(page.getByText(/架构审查 · Claude Opus/)).toBeVisible();
+  await page.getByRole("button", { name: /^GPT-6[.]3 Astra/ }).click();
+  const automatic = page.getByRole("radio", { name: "自动" });
+  await automatic.click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "thread.model-selection.set",
+        modelSelection: { model, instanceId: "codex", options: [fast] },
+      }),
+    ),
+  );
+  const latestPick = () =>
+    dispatchedCommands()
+      .filter((command) => command.type === "thread.model-selection.set")
+      .at(-1);
+  await page.getByRole("radio", { name: "Low" }).click();
+  await vi.waitFor(() =>
+    expect(latestPick()).toMatchObject({
+      modelSelection: { model, options: [fast, { id: "reasoningEffort", value: "low" }] },
+    }),
+  );
+  await automatic.click();
+  await vi.waitFor(() =>
+    expect(latestPick()).toMatchObject({ modelSelection: { model, options: [fast] } }),
+  );
+  await userEvent.keyboard("{Escape}");
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("hello{Enter}");
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "message.dispatch",
+        modelSelection: { model, instanceId: "codex", options: [fast] },
+      }),
+    ),
+  );
 });

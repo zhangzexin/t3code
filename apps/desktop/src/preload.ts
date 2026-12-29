@@ -184,6 +184,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     cachedLocalEnvironmentEnabled = undefined;
     return ipcRenderer.invoke(IpcChannels.SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL, enabled);
   },
+  ...(clientPlatform === "darwin" && location.protocol === "t3code:" && location.host === "app"
+    ? { getLocalModelStatus: () => ipcRenderer.invoke(IpcChannels.GET_LOCAL_MODEL_STATUS_CHANNEL) }
+    : {}),
   getHostEnvironmentId: () => ipcRenderer.invoke(IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL),
   getClientSettings: () => ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
   setClientSettings: (settings) =>

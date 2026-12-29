@@ -21,6 +21,7 @@ import {
   resolveRuntimeModeOptions,
   runtimeModeDenial,
 } from "./runtimeModeConfig";
+import { supportsLocalAutomaticEffort } from "@t3tools/client-runtime/model-traits";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -1296,6 +1297,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     supportsAttachmentUploads,
   ]);
 
+  const localMainThread =
+    environmentId === primaryEnvironmentId &&
+    typeof window.desktopBridge?.getLocalModelStatus === "function" &&
+    activeThread?.lineage.parentThreadId == null &&
+    activeThread?.delegatedFrom == null;
   const {
     providerInstanceEntries,
     selectedProviderEntry,
@@ -1308,6 +1314,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedModel,
     composerProviderState,
   } = useComposerProviderModel({
+    localMainThread,
     providerStatuses,
     settings,
     activeProjectId,
@@ -3521,6 +3528,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
+        localAutomaticEffort={
+          localMainThread &&
+          selectedProvider === "codex" &&
+          supportsLocalAutomaticEffort(selectedInstanceId, selectedModel)
+        }
         environmentId={environmentId}
         workspaceCwd={gitCwd}
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}

@@ -200,3 +200,10 @@ export const listensOnLoopback = (host: string | undefined): boolean =>
 
 export const formatHostForUrl = (host: string): string =>
   host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+
+/** A renderer can receive local bootstrap credentials. Do not accept arbitrary origins. */
+export const isLocalDevelopmentUrl = (url: URL) =>
+  (url.protocol === "http:" || url.protocol === "https:") &&
+  ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname) &&
+  url.username === "" &&
+  url.password === "";

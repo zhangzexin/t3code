@@ -43,6 +43,9 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     if (input.isDevelopment && input.userDataDirectoryOverride !== undefined) {
       return path.resolve(input.userDataDirectoryOverride);
     }
+    if (input.platform === "darwin" && !input.isDevelopment) {
+      return path.join(input.appDataDirectory, "Profile");
+    }
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }
       : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };

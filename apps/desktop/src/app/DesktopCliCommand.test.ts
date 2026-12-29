@@ -135,6 +135,21 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
 const hasPosixShell = NodeChildProcess.spawnSync("sh", ["-c", "true"]).status === 0;
 
 it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
+  it.effect("keeps the packaged Mac trial off the shell PATH", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const command = yield* commandIn({ home, platform: "darwin" });
+      yield* command.installOnFirstLaunch;
+      expect((yield* command.state).supported).toBe(false);
+      for (const action of [command.install, command.uninstall, command.addToPath]) {
+        expect(yield* Effect.isFailure(action)).toBe(true);
+      }
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3"))).toBe(false);
+    }),
+  );
+
   it.effect("links the launcher onto PATH and removes only that link", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };

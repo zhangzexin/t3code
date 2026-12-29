@@ -1580,6 +1580,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
         }),
       );
       if (
+        ManagedLimits.allowsConnect(managedPolicy) &&
         result.hostRequest !== null &&
         HostEnrollment.isActiveHostRequestStatus(result.hostRequest.status)
       ) {
@@ -1899,13 +1900,18 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
   );
 
   if (!ManagedLimits.allowsConnect(managedPolicy)) {
-    // Reading state and unlinking stay available so clients can show and leave the old link.
-    yield* unlink().pipe(
-      Effect.tap(() => Effect.logInfo("T3 Connect is off by managed policy; unlinked.")),
-      Effect.catch((cause) =>
-        Effect.logWarning("Failed to unlink T3 Connect turned off by managed policy", { cause }),
-      ),
-    );
+    // A local startup must neither contact the relay nor delete a previous installation's link.
+    const offlineState = () =>
+      Effect.succeed({
+        linked: false,
+        cloudUserId: null,
+        relayUrl: null,
+        relayIssuer: null,
+        managedTunnelActive: false,
+        publishAgentActivity: false,
+        holdWebhooksWhileOffline: false,
+        linkableHere: false,
+      });
     const refused = Effect.fn("CloudLink.refusedByPolicy")(function* () {
       return yield* ManagedLimits.refuseConnect(managedPolicy);
     });
@@ -1917,7 +1923,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     return CloudLink.of({
       linkProof: refused,
       applyRelayConfig: refused,
-      linkState,
+      linkState: offlineState,
       unlink,
       updatePreferences: refused,
       updateLiveActivityPreference: refused,
@@ -1928,7 +1934,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       registerManagedTunnelRecovery: notLinked,
       recoverManagedTunnel: notStarted,
       startManagedTunnelIfOriginConfirmed: notStarted,
-      releaseManagedTunnelOnShutdown,
+      releaseManagedTunnelOnShutdown: notStarted,
     });
   }
 

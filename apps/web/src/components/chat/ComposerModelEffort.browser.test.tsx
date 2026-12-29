@@ -12,7 +12,11 @@ import "~/index.css";
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { PortalContainerContext } from "../ui/portal-container";
-import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
+import {
+  ComposerEffortColumn,
+  ComposerPickerFooter,
+  describeComposerEffort,
+} from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
@@ -164,4 +168,92 @@ it("moves between effort and option rows with arrow keys in a thread pop-out", a
 
   await press("ArrowUp");
   expect(popoutWindow.document.activeElement?.textContent).toContain("High");
+});
+
+function LocalEffort() {
+  const instanceId = ProviderInstanceId.make("codex");
+  const model = "gpt-6.3-astra";
+  const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([
+    { id: "reasoningEffort", value: "high" },
+    { id: "serviceTier", value: "fast" },
+  ]);
+  const traits: TraitsSelectionInput = {
+    provider: ProviderDriverKind.make("codex"),
+    instanceId,
+    model,
+    localAutomaticEffort: true,
+    models: [
+      {
+        slug: model,
+        name: model,
+        isCustom: false,
+        capabilities: createModelCapabilities({
+          optionDescriptors: [
+            {
+              id: "reasoningEffort",
+              label: "Effort",
+              type: "select",
+              currentValue: "medium",
+              options: [
+                { id: "medium", label: "Medium", isDefault: true },
+                { id: "high", label: "High" },
+              ],
+            },
+            {
+              id: "serviceTier",
+              label: "Speed",
+              type: "select",
+              currentValue: "default",
+              options: [
+                { id: "default", label: "Standard" },
+                { id: "fast", label: "Fast" },
+              ],
+            },
+          ],
+        }),
+      },
+    ],
+    reportedModelSelection: {
+      instanceId,
+      model,
+      options: [{ id: "reasoningEffort", value: "high" }],
+    },
+    modelOptions: options,
+    onModelOptionsChange: (next) => setOptions(next ?? []),
+  };
+  const display = describeComposerEffort(traits, "bars", "sm");
+  return (
+    <>
+      <ComposerEffortColumn traits={traits} />
+      <ComposerPickerFooter
+        traits={traits}
+        runtimeMode="full-access"
+        runtimeModeOptions={[]}
+        onRuntimeModeChange={() => {}}
+      />
+      <p role="status" data-detail={display.detail ?? ""}>
+        {display.suffix}
+      </p>
+      <code>{JSON.stringify(options)}</code>
+    </>
+  );
+}
+
+it("clears only the local effort, even after a speed change and a previous turn report", async () => {
+  await using screen = await render(<LocalEffort />, { router: false }); // Isolated picker.
+  const auto = screen.getByRole("radio", { name: "自动" });
+  const high = screen.getByRole("radio", { name: "High" });
+  await expect.element(high).toHaveAttribute("aria-checked", "true");
+  await userEvent.click(auto);
+  await expect.element(high).toHaveAttribute("aria-checked", "false");
+  await expect.element(auto).toHaveAttribute("aria-checked", "true");
+  await expect.element(screen.getByRole("status")).toHaveTextContent("自动");
+  await expect.element(screen.getByRole("status")).toHaveAttribute("data-detail", "自动 Fast");
+  const options = () => JSON.parse(screen.container.querySelector("code")!.textContent!);
+  expect(options()).toEqual([{ id: "serviceTier", value: "fast" }]);
+  await userEvent.click(screen.getByRole("radio", { name: "Standard" }));
+  expect(options()).toEqual([{ id: "serviceTier", value: "default" }]);
+  await userEvent.click(high);
+  await expect.element(auto).toHaveAttribute("aria-checked", "false");
+  expect(options()).toContainEqual({ id: "reasoningEffort", value: "high" });
 });

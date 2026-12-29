@@ -190,6 +190,11 @@ describe("DesktopServerExposure", () => {
         const backendConfig = yield* serverExposure.backendConfig;
         assert.equal(backendConfig.bindHost, "127.0.0.1");
         assert.isFalse(backendConfig.tailscaleServeEnabled);
+        const endpoints = yield* serverExposure.getAdvertisedEndpoints;
+        assert.deepEqual(
+          endpoints.map((endpoint) => endpoint.reachability),
+          ["loopback"],
+        );
         // Choosing them again while the policy applies does not widen the backend either.
         yield* serverExposure.setMode("network-accessible");
         yield* serverExposure.setTailscaleServeEnabled({ enabled: true });
@@ -200,7 +205,7 @@ describe("DesktopServerExposure", () => {
         assert.equal(saved.serverExposureMode, "network-accessible");
         assert.isTrue(saved.tailscaleServeEnabled);
       }),
-      {},
+      { T3CODE_DESKTOP_HTTPS_ENDPOINTS: "https://unused.invalid" },
       undefined,
       undefined,
       DesktopManagedPolicy.layerTest({

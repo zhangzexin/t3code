@@ -1,4 +1,4 @@
-import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   buildProviderOptionSelectionsFromDescriptors,
@@ -12,6 +12,21 @@ import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export { selectableProviderOptionChoices, serviceTierSpeed } from "@t3tools/shared/model";
+
+export function supportsLocalAutomaticEffort(instanceId: string, model: string) {
+  return instanceId === "codex" && ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"].includes(model);
+}
+
+// A change to speed must not materialize the catalog's default effort.
+export function updateExplicitTrait(
+  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+  id: string,
+  value?: string | boolean,
+) {
+  const next = (selections ?? []).filter((option) => option.id !== id);
+  if (value !== undefined) next.push({ id, value });
+  return next.length ? next : undefined;
+}
 
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
 export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolean {
@@ -101,6 +116,7 @@ export function buildTraitsTriggerDisplay(
   input: {
     descriptors: ReadonlyArray<ProviderOptionDescriptor>;
     primarySelectDescriptorId: string | null;
+    automaticEffortLabel?: string | undefined;
     ultrathinkPromptControlled: boolean;
     modelSelection?: ModelSelection | null;
     reportedModelSelection?: ModelSelection | null | undefined;
@@ -140,17 +156,19 @@ export function buildTraitsTriggerDisplay(
       }
     }
     const label =
-      input.ultrathinkPromptControlled && descriptor.id === input.primarySelectDescriptorId
-        ? "Ultrathink"
-        : descriptor.type === "boolean"
-          ? descriptor.currentValue === true
-            ? resolve(msg`${{ label: descriptor.label }} On`)
-            : resolve(msg`${{ label: descriptor.label }} Off`)
-          : (getProviderOptionCurrentLabel(
-              descriptor,
-              input.modelSelection,
-              input.reportedModelSelection,
-            ) ?? (descriptor.id === "thinking" ? descriptor.label : null));
+      descriptor.id === "reasoningEffort" && input.automaticEffortLabel
+        ? input.automaticEffortLabel
+        : input.ultrathinkPromptControlled && descriptor.id === input.primarySelectDescriptorId
+          ? "Ultrathink"
+          : descriptor.type === "boolean"
+            ? descriptor.currentValue === true
+              ? resolve(msg`${{ label: descriptor.label }} On`)
+              : resolve(msg`${{ label: descriptor.label }} Off`)
+            : (getProviderOptionCurrentLabel(
+                descriptor,
+                input.modelSelection,
+                input.reportedModelSelection,
+              ) ?? (descriptor.id === "thinking" ? descriptor.label : null));
     if (typeof label === "string" && label.length > 0) {
       if (reasoningLabelIndex === -1 && isReasoningSelect(descriptor)) {
         reasoningLabelIndex = labels.length;

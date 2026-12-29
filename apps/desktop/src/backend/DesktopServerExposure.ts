@@ -641,7 +641,7 @@ export const make = Effect.gen(function* () {
     const coreEndpoints = resolveDesktopCoreAdvertisedEndpoints({
       port: state.port,
       exposure: toResolvedExposure(state),
-      customHttpsEndpointUrls: config.desktopHttpsEndpointUrls,
+      customHttpsEndpointUrls: remoteAllowed ? config.desktopHttpsEndpointUrls : [],
     });
 
     // Spawning Mac App Store Tailscale can prompt for TCC access even when exposure is disabled.

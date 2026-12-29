@@ -643,3 +643,27 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
       }),
   );
 });
+
+it.effect("local build intersects client policy and refuses remote-only installs", () =>
+  Effect.gen(function* () {
+    const defaults = yield* ManagedPolicy.localBuildPolicy("/test");
+    assert.deepEqual(defaults.summary?.limits?.clients, ["desktop", "local-browser"]);
+    assert.strictEqual(defaults.summary?.limits?.connect, false);
+    assert.deepEqual(defaults.summary?.limits?.updates, { mode: "off", allowNightly: false });
+    assert.strictEqual(defaults.summary?.limits?.previewTunnel, false);
+    assert.strictEqual(defaults.summary?.limits?.linkedEnvironments, false);
+    const base = { schemaVersion: 1 as const, organization: "Example" };
+    const strict = yield* ManagedPolicy.localBuildPolicy("/test", {
+      ...base,
+      limits: { clients: ["desktop", "remote"], connect: true },
+    });
+    assert.deepEqual(strict.summary?.limits?.clients, ["desktop"]);
+    assert.strictEqual(strict.summary?.limits?.connect, false);
+    yield* Effect.flip(
+      ManagedPolicy.localBuildPolicy("/test", {
+        ...base,
+        limits: { clients: ["remote"] },
+      }),
+    );
+  }),
+);

@@ -7,6 +7,7 @@ import { vi } from "vite-plus/test";
 vi.mock("electron", () => ({}));
 
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as Channels from "./channels.ts";
 import * as DesktopIpc from "./DesktopIpc.ts";
 
 it.effect("answers only the main window's top frame", () =>
@@ -47,6 +48,31 @@ it.effect("answers only the main window's top frame", () =>
       appSubframe: { sender: { id: 1 }, senderFrame: {} },
       previewGuest: { sender: { id: 2 }, senderFrame: {} },
     };
+    for (const [channel, payload] of [
+      [Channels.SET_SERVER_EXPOSURE_MODE_CHANNEL, "network-accessible"],
+      [Channels.SET_TAILSCALE_SERVE_ENABLED_CHANNEL, { enabled: true }],
+      [Channels.PORT_FORWARD_START_CHANNEL, {}],
+      [Channels.PREVIEW_GET_CONFIG_CHANNEL, { tunnelLoopback: true }],
+      [Channels.ENSURE_SSH_ENVIRONMENT_CHANNEL, {}],
+      [Channels.BOOTSTRAP_SSH_BEARER_SESSION_CHANNEL, {}],
+      [Channels.PREVIEW_TUNNEL_ACCESS_RESOLVE_CHANNEL, {}],
+    ] as const) {
+      yield* ipc.handle({ channel, handler: () => Effect.succeed("invoked") });
+      const outcome = yield* Effect.promise(() =>
+        Promise.resolve(invoke.get(channel)!(senders.app, payload)).catch(() => "blocked"),
+      );
+      assert.equal(outcome, "blocked");
+    }
+    for (const [channel, payload] of [
+      [Channels.SET_SERVER_EXPOSURE_MODE_CHANNEL, "local-only"],
+      [Channels.SET_TAILSCALE_SERVE_ENABLED_CHANNEL, { enabled: false }],
+      [Channels.PREVIEW_GET_CONFIG_CHANNEL, { tunnelLoopback: false }],
+    ] as const) {
+      assert.equal(
+        yield* Effect.promise(() => Promise.resolve(invoke.get(channel)!(senders.app, payload))),
+        "invoked",
+      );
+    }
     const results: Record<string, unknown> = {};
     for (const [name, sender] of Object.entries(senders)) {
       const event = { ...sender, returnValue: "unset" as unknown };

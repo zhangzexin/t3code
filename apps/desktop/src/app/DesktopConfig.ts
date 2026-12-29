@@ -1,3 +1,7 @@
+import { isLocalDevelopmentUrl } from "@t3tools/shared/hostClassification";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { OtlpHeadersFromString, OtlpProtocol } from "@t3tools/shared/observability";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -42,7 +46,22 @@ export const DesktopConfig = Config.all({
   xdgConfigHome: xdgBaseDirectory("XDG_CONFIG_HOME"),
   xdgDataHome: xdgBaseDirectory("XDG_DATA_HOME"),
   t3Home: trimmedString("T3CODE_HOME"),
-  devServerUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option),
+  devServerUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(
+    Config.option,
+    Config.mapEffect((url) =>
+      Option.isSome(url) && !isLocalDevelopmentUrl(url.value)
+        ? Effect.fail(
+            new Config.ConfigError(
+              new Schema.SchemaError(
+                new SchemaIssue.InvalidValue({
+                  message: "Development renderer requires a loopback URL.",
+                }),
+              ),
+            ),
+          )
+        : Effect.succeed(url),
+    ),
+  ),
   /** Development only: its own profile, so side-by-side dev windows don't share one or its lock. */
   userDataDirectoryOverride: trimmedString("T3CODE_DESKTOP_USER_DATA_DIR"),
   appUserModelIdOverride: trimmedString("T3CODE_DESKTOP_APP_USER_MODEL_ID"),

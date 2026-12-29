@@ -780,3 +780,33 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
     platformPolicy ?? (file === undefined ? undefined : { source: filePath, document: file });
   return found === undefined ? undefined : yield* resolveRemotePolicy(found, checkRemote, true);
 });
+
+export const localBuildDocument = Effect.fn("ManagedPolicy.localBuildDocument")(function* (
+  path: string,
+  document?: ManagedPolicyDocument,
+) {
+  const allowed = document?.limits?.clients;
+  const desktop = allowed === undefined || allowed.includes("desktop");
+  const browser = allowed === undefined || allowed.includes("local-browser");
+  if (!desktop && !browser) {
+    return yield* new ManagedPolicyFileError({
+      path,
+      reason: "Local build requires a local client",
+    });
+  }
+  return {
+    schemaVersion: 1,
+    organization: "Local build",
+    ...document,
+    limits: {
+      ...document?.limits,
+      clients: desktop ? (browser ? ["desktop", "local-browser"] : ["desktop"]) : ["local-browser"],
+      connect: false,
+      linkedEnvironments: false,
+      updates: { mode: "off", allowNightly: false },
+      previewTunnel: false,
+      webhookTasks: false,
+      telemetry: false,
+    },
+  } satisfies ManagedPolicyDocument;
+});

@@ -121,6 +121,7 @@ it.effect(
   () => {
     type Web = Record<string, Record<string, string>>;
     interface Answers {
+      readonly readOnly?: boolean;
       /** Serve handlers by host:port, then mount, to proxy target. */
       readonly web?: Web;
       /** TCP forwards by port. */
@@ -148,6 +149,7 @@ it.effect(
       const tcp = answers.tcp ?? {};
       const currentName = answers.currentName ?? "box.tailnet.ts.net";
       return ManagedLimits.closeTailscaleServeTo(desktopAndLocal, {
+        readOnly: answers.readOnly ?? false,
         host: "127.0.0.1",
         port: 3773,
       }).pipe(
@@ -253,6 +255,11 @@ it.effect(
     const portFree = { ...NetService.make(), canListenOnHost: () => Effect.succeed(true) };
     const portHeld = { ...portFree, canListenOnHost: () => Effect.succeed(false) };
     return Effect.gen(function* () {
+      const mutations: Array<ReadonlyArray<string>> = [];
+      const refusal = yield* Effect.flip(close({ readOnly: true }, mutations));
+      assert.include(refusal.message, "existing Tailscale route");
+      assert.deepEqual(mutations, []);
+
       // A route that shares the port with this server's stays, as does one to another loopback
       // address on the same port; a TCP forward here goes too.
       for (const mount of ["/t3", "/"]) {

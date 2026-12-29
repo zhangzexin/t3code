@@ -3,7 +3,7 @@ import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
 
 import { SnapShotSource } from "./chatAttachment.ts";
-import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { EnvironmentId, NonNegativeInt, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 import type {
   BrowserImportResult,
@@ -1115,6 +1115,61 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+const StatusText = TrimmedNonEmptyString.check(Schema.isMaxLength(192));
+const PoolRemaining = Schema.NullOr(
+  Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+);
+const LocalModelPool = Schema.NullOr(
+  Schema.Struct({
+    remaining: PoolRemaining,
+    checkedAt: Schema.NullOr(StatusText),
+    stale: Schema.Boolean,
+    windows: Schema.Array(
+      Schema.Struct({
+        kind: StatusText,
+        remaining: PoolRemaining,
+        resetAt: Schema.NullOr(StatusText),
+      }),
+    ).check(Schema.isMaxLength(32)),
+  }),
+);
+
+// Only these presentation fields cross the desktop bridge. No raw collector records.
+export const LocalModelStatus = Schema.Struct({
+  version: Schema.Literal(1),
+  updatedAt: StatusText,
+  environmentId: StatusText,
+  pools: Schema.Struct({ codex: LocalModelPool, claude: LocalModelPool, gemini: LocalModelPool }),
+  today: Schema.Record(StatusText, NonNegativeInt),
+  runs: Schema.Array(
+    Schema.Struct({
+      threadId: StatusText,
+      rootThreadId: Schema.NullOr(StatusText),
+      role: Schema.Literals(["main", "child"]),
+      model: Schema.NullOr(StatusText),
+      status: StatusText,
+      effort: Schema.NullOr(StatusText),
+      source: Schema.Literals(["actual", "requested", "unknown"]),
+      requestedEffort: Schema.optionalKey(Schema.NullOr(StatusText)),
+      requestedModel: Schema.optionalKey(Schema.NullOr(StatusText)),
+      actualModel: Schema.optionalKey(Schema.NullOr(StatusText)),
+      switches: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            role: StatusText,
+            original: StatusText,
+            target: Schema.NullOr(StatusText),
+            reason: StatusText,
+            status: StatusText,
+          }),
+        ).check(Schema.isMaxLength(6)),
+      ),
+      startedAt: Schema.NullOr(StatusText),
+    }),
+  ).check(Schema.isMaxLength(50)),
+});
+export type LocalModelStatus = typeof LocalModelStatus.Type;
+
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1165,6 +1220,7 @@ export interface DesktopBridge {
   setLocalEnvironmentEnabled: (enabled: boolean) => Promise<void>;
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;
+  getLocalModelStatus?: () => Promise<LocalModelStatus | null>;
   /** `rejectedToken` is one the local server refused: it is replaced, never returned again. */
   getLocalEnvironmentBearerToken: (rejectedToken?: string) => Promise<string>;
   getClientSettings: () => Promise<ClientSettings | null>;

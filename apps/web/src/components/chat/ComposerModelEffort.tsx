@@ -38,6 +38,9 @@ import {
 } from "./TraitsPicker";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+const automaticLabel = "自动";
+const automaticDescription = "按本轮任务难度选择推理强度";
+
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 type BooleanDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
 
@@ -100,9 +103,15 @@ export function describeComposerEffort(
       ? { instanceId: traits.instanceId, model: traits.model, options: traits.modelOptions ?? [] }
       : null;
   const primary = visibility.primarySelectDescriptor;
+  const automatic =
+    traits.localAutomaticEffort &&
+    !visibility.modelIsUnavailable &&
+    visibility.selectDescriptors.some(({ id }) => id === "reasoningEffort") &&
+    !traits.modelOptions?.some(({ id }) => id === "reasoningEffort");
   const display = buildTraitsTriggerDisplay(
     {
       descriptors: visibility.descriptors,
+      automaticEffortLabel: automatic ? automaticLabel : undefined,
       primarySelectDescriptorId: primary?.id ?? null,
       ultrathinkPromptControlled: visibility.ultrathinkPromptControlled,
       modelSelection,
@@ -125,21 +134,23 @@ export function describeComposerEffort(
         )
       : null;
   // Workflow levels such as Ultracode always show their name; the setting names every level.
-  const word = glyph
-    ? (glyph.special ?? (effortDisplay === "label" ? glyph.label : null))
-    : !reasoning
-      ? null
-      : reasoning.type === "boolean"
-        ? reasoning.currentValue === true
-          ? resolve(msg`${{ option: reasoning.label }} On`)
-          : resolve(msg`${{ option: reasoning.label }} Off`)
-        : ultrathink
-          ? "Ultrathink"
-          : (getProviderOptionCurrentLabel(
-              reasoning,
-              modelSelection,
-              traits.reportedModelSelection,
-            ) ?? (reasoning.id === "thinking" ? reasoning.label : null));
+  const word = automatic
+    ? automaticLabel
+    : glyph
+      ? (glyph.special ?? (effortDisplay === "label" ? glyph.label : null))
+      : !reasoning
+        ? null
+        : reasoning.type === "boolean"
+          ? reasoning.currentValue === true
+            ? resolve(msg`${{ option: reasoning.label }} On`)
+            : resolve(msg`${{ option: reasoning.label }} Off`)
+          : ultrathink
+            ? "Ultrathink"
+            : (getProviderOptionCurrentLabel(
+                reasoning,
+                modelSelection,
+                traits.reportedModelSelection,
+              ) ?? (reasoning.id === "thinking" ? reasoning.label : null));
   // Agent options such as modes live in the picker; the trigger adds only the context window.
   const contextWindow =
     visibility.contextWindowDescriptor &&
@@ -355,7 +366,9 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
     );
   }
   const { locked } = props;
-  const value = traits.selectValue(control.descriptor);
+  const offerAutomatic = traits.localAutomaticEffort && descriptor.id === "reasoningEffort";
+  const automatic = offerAutomatic && traits.automaticEffortSelected;
+  const value = automatic ? null : traits.selectValue(control.descriptor);
   const choices = selectableProviderOptionChoices(control.descriptor);
   // An "Ultrathink:" prefix selects a level the column does not offer.
   const shown = choices.some((option) => option.id === value);
@@ -366,14 +379,23 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
           {messages(ULTRATHINK_IN_BODY_NOTE)}
         </div>
       ) : null}
+      {offerAutomatic ? (
+        <ColumnRow
+          label={automaticLabel}
+          description={automaticDescription}
+          selected={automatic}
+          tabStop={automatic}
+          onPick={traits.clearEffort}
+        />
+      ) : null}
       {choices.map((option, index) => (
         <ColumnRow
           key={option.id}
           label={option.label}
           selected={option.id === value}
-          tabStop={shown ? option.id === value : index === 0}
+          tabStop={!automatic && (shown ? option.id === value : index === 0)}
           description={option.description}
-          isDefault={option.isDefault}
+          isDefault={!offerAutomatic && option.isDefault}
           disabled={locked}
           onPick={() => traits.changeSelect(control.descriptor, option.id)}
         />

@@ -35,6 +35,7 @@ export function useComposerProviderModel(
     readonly projectModelSelection: ModelSelection | null | undefined;
     readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
     readonly threadStarted: boolean;
+    readonly localMainThread: boolean;
   },
 ) {
   const {
@@ -73,6 +74,7 @@ export function useComposerProviderModel(
     selection.selectedProviderEntry?.driverKind ?? selection.requestedDriverKind;
   const modelState = deriveEffectiveComposerModelState({
     draft: draftModelState,
+    localMainThread: input.localMainThread,
     threadStarted,
     providers: providerStatuses,
     selectedProvider,

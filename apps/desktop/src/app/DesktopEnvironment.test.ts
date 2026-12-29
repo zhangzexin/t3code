@@ -39,6 +39,25 @@ const makeEnvironment = (
 ) => DesktopEnvironment.DesktopEnvironment.pipe(Effect.provide(layerEnvironment(overrides, env)));
 
 describe("DesktopEnvironment", () => {
+  it.effect("isolates the packaged Mac trial from inherited T3 homes and renderer URLs", () =>
+    Effect.gen(function* () {
+      const environment = yield* makeEnvironment(
+        { isPackaged: true },
+        {
+          T3CODE_HOME: "/Users/alice/.t3",
+          VITE_DEV_SERVER_URL: "http://localhost:5173",
+          T3CODE_DEV_REMOTE_T3_SERVER_ENTRY_PATH: "/tmp/old-server",
+        },
+      );
+      const root = "/Users/alice/Library/Application Support/Local Workbench";
+      assert.equal(environment.appDataDirectory, root);
+      assert.equal(environment.stateDir, root + "/Runtime/userdata");
+      assert.deepEqual(environment.configuredT3Home, Option.some(root + "/Runtime"));
+      assert.isTrue(Option.isNone(environment.devServerUrl));
+      assert.isTrue(Option.isNone(environment.devRemoteT3ServerEntryPath));
+    }),
+  );
+
   it.effect("uses the packaged Windows server sidecar as the backend root", () =>
     Effect.gen(function* () {
       const environment = yield* makeEnvironment({

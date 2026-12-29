@@ -7,6 +7,8 @@
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import {
   layerWindowsRegistry,
+  localBuildDocument,
+  managedPolicyPath,
   ManagedPolicyFileError,
   readManagedPolicy,
 } from "@t3tools/shared/managedPolicyFile";
@@ -47,6 +49,12 @@ export const layer = Layer.effect(
     const { platform } = yield* DesktopEnvironment.DesktopEnvironment;
     const read = yield* Effect.cached(
       readManagedPolicy(platform).pipe(
+        Effect.flatMap((found) => {
+          const source = found?.source ?? managedPolicyPath(platform);
+          return localBuildDocument(source, found?.document).pipe(
+            Effect.map((document) => ({ source, document })),
+          );
+        }),
         Effect.provideContext(
           yield* Effect.context<Effect.Services<ReturnType<typeof readManagedPolicy>>>(),
         ),

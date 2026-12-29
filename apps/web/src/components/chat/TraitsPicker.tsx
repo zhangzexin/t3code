@@ -5,6 +5,7 @@ import {
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
   isReasoningSelect,
+  updateExplicitTrait,
 } from "@t3tools/client-runtime/model-traits";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -292,6 +293,7 @@ export function getReasoningTraitStep(
 }
 
 export interface TraitsMenuContentProps {
+  localAutomaticEffort?: boolean;
   provider: ProviderDriverKind;
   instanceId?: ProviderInstanceId;
   models: ReadonlyArray<ServerProviderModel>;
@@ -310,6 +312,7 @@ export type TraitsSelectionInput = TraitsMenuContentProps & TraitsPersistence;
 
 /** The model's traits with their shown values, and writers that persist a change. */
 export function useTraitsSelection({
+  localAutomaticEffort = false,
   provider,
   instanceId,
   models,
@@ -355,6 +358,10 @@ export function useTraitsSelection({
   });
   return {
     ...selected,
+    localAutomaticEffort,
+    automaticEffortSelected:
+      localAutomaticEffort && !modelOptions?.some(({ id }) => id === "reasoningEffort"),
+    clearEffort: () => updateModelOptions(updateExplicitTrait(modelOptions, "reasoningEffort")),
     /** The option a select shows, where an Ultrathink prompt owns the primary select. */
     selectValue: (descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>) =>
       selected.ultrathinkPromptControlled && descriptor.id === selected.primarySelectDescriptor?.id
@@ -366,6 +373,10 @@ export function useTraitsSelection({
       descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
       value: string,
     ) => {
+      if (localAutomaticEffort) {
+        updateModelOptions(updateExplicitTrait(modelOptions, descriptor.id, value));
+        return;
+      }
       // Whether a pick applies, and the options it writes, do not depend on the prompt text.
       const change = getTraitSelectChange(selected, descriptor, "", value);
       if (!change) return;
@@ -375,6 +386,10 @@ export function useTraitsSelection({
       updateModelOptions(change.modelOptions);
     },
     changeBoolean: (descriptorId: string, value: boolean) => {
+      if (localAutomaticEffort) {
+        updateModelOptions(updateExplicitTrait(modelOptions, descriptorId, value));
+        return;
+      }
       updateModelOptions(
         buildProviderOptionSelectionsFromDescriptors(
           replaceDescriptorCurrentValue(selected.descriptors, descriptorId, value),

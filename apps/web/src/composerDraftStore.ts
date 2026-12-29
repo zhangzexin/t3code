@@ -60,6 +60,7 @@ import {
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { supportsLocalAutomaticEffort } from "@t3tools/client-runtime/model-traits";
 import * as Schema from "effect/Schema";
 import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
@@ -1402,6 +1403,7 @@ function composerModelIdentity(
 }
 
 export function deriveEffectiveComposerModelState(input: {
+  localMainThread?: boolean;
   draft:
     | Pick<
         ComposerThreadDraftState,
@@ -1519,8 +1521,15 @@ export function deriveEffectiveComposerModelState(input: {
       instanceId: input.selectedInstanceId ?? baseSelection.instanceId,
       model: selectedModel,
     });
+  // Clearing the last trait is an explicit pick, even before the server echoes it.
+  const clearedLocalEffort =
+    input.localMainThread &&
+    draft?.modelSelectionExplicit &&
+    instanceSelection &&
+    !instanceSelection.options?.length &&
+    supportsLocalAutomaticEffort(instanceSelection.instanceId, instanceSelection.model);
   const storedOptions = optionsFrom(
-    !draftPicksOtherModel && (draftOptions === null || storedIsShownModel)
+    !clearedLocalEffort && !draftPicksOtherModel && (draftOptions === null || storedIsShownModel)
       ? selectionsByInstance(baseSelection)
       : null,
   );

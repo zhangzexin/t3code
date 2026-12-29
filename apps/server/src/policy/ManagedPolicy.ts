@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   ManagedPolicyFileError,
+  localBuildDocument,
   managedPolicyPath,
   layerWindowsRegistry,
   readManagedPolicy,
@@ -216,6 +217,13 @@ export const load = Effect.fn("ManagedPolicy.load")(function* (path: string) {
   return yield* fromDocument(found.source, found.document);
 });
 
+export const localBuildPolicy = Effect.fn("ManagedPolicy.localBuildPolicy")(function* (
+  path: string,
+  document?: ManagedPolicyDocument,
+) {
+  return yield* fromDocument(path, yield* localBuildDocument(path, document));
+});
+
 const make = Effect.gen(function* () {
   // Source builds may read a policy from elsewhere so it can be tried without root. Release
   // builds never do: any override a user can set is a way around the policy.
@@ -226,7 +234,7 @@ const make = Effect.gen(function* () {
         )
       : Option.none<string>();
   const platform = yield* HostProcess.Platform;
-  const policy = yield* Option.match(devPath, {
+  const installed = yield* Option.match(devPath, {
     onSome: load,
     onNone: () =>
       readManagedPolicy(
@@ -239,6 +247,7 @@ const make = Effect.gen(function* () {
         ),
       ),
   });
+  const policy = yield* localBuildPolicy(installed.path, installed.document);
   const path = policy.path;
   if (policy.summary !== undefined) {
     yield* Effect.logInfo("Managed policy applies.", {

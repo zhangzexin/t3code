@@ -7,6 +7,34 @@ import * as Scope from "effect/Scope";
 
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 
+import * as Channels from "./channels.ts";
+
+const remoteChannels = new Set<string>([
+  Channels.ENSURE_SSH_ENVIRONMENT_CHANNEL,
+  Channels.BOOTSTRAP_SSH_BEARER_SESSION_CHANNEL,
+  Channels.PORT_FORWARD_START_CHANNEL,
+  Channels.PREVIEW_TUNNEL_ACCESS_RESOLVE_CHANNEL,
+]);
+
+class LocalOnlyIpcError extends Schema.TaggedError<LocalOnlyIpcError>()("LocalOnlyIpcError", {
+  channel: Schema.String,
+}) {}
+
+function blocked(channel: string, raw: unknown) {
+  if (remoteChannels.has(channel)) return true;
+  if (channel === Channels.SET_SERVER_EXPOSURE_MODE_CHANNEL) return raw !== "local-only";
+  if (channel === Channels.SET_TAILSCALE_SERVE_ENABLED_CHANNEL) {
+    return !(raw && typeof raw === "object" && "enabled" in raw && raw.enabled === false);
+  }
+  return (
+    channel === Channels.PREVIEW_GET_CONFIG_CHANNEL &&
+    raw !== null &&
+    typeof raw === "object" &&
+    "tunnelLoopback" in raw &&
+    raw.tunnelLoopback === true
+  );
+}
+
 export interface DesktopIpcInvokeEvent {
   readonly sender: { readonly id: number };
   readonly senderFrame?: unknown;
@@ -115,6 +143,7 @@ export const make = (
                   if (!(yield* isTrustedSender(event))) {
                     return yield* new DesktopIpcUntrustedSenderError({ channel });
                   }
+                  if (blocked(channel, raw)) return yield* new LocalOnlyIpcError({ channel });
                   return yield* handler(raw, event);
                 }).pipe(Effect.annotateLogs({ channel }), Effect.withSpan("desktop.ipc.invoke")),
               ),

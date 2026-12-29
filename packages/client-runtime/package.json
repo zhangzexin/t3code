@@ -290,6 +290,7 @@
     "./issue-list": "./src/issueList.ts",
     "./pull-request-query": "./src/pullRequestQuery.ts",
     "./pull-request-list": "./src/pullRequestList.ts",
+    "./local-model-status": "./src/localModelStatus.ts",
     "./model-traits": "./src/modelTraits.ts",
     "./pull-request-reviewers": "./src/pullRequestReviewers.ts",
     "./checkout-branch": "./src/checkoutBranch.ts",
