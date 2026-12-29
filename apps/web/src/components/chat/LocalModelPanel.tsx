@@ -14,6 +14,8 @@ const copy = {
   missing: "本对话暂无记录",
   live: "实时",
   expired: "已过期",
+  previous: "上次采集",
+  atSample: "采集时",
   main: "主任务",
   child: "子任务",
   fallback: "切换",
@@ -117,9 +119,16 @@ function effortDetail(run: LocalRun) {
     (run.role === "main" &&
     run.model &&
     ["gpt-6.3-astra", "gpt-6-luna", "gpt-6.2-sol"].includes(run.model)
-      ? "自动 · "
+      ? "请求未指定 · "
       : "") + effort(run)
   );
+}
+
+function statusHeadline(current: LocalRun | undefined, updatedAt: string, fresh: boolean) {
+  if (!fresh) return copy.previous + " " + clock(updatedAt);
+  return current
+    ? [modelName(current.model), state(current), effort(current)].join(" · ")
+    : copy.missing;
 }
 
 function state(run: { status: string }) {
@@ -262,9 +271,7 @@ export function LocalModelPanel(props: {
               {fresh ? copy.live : copy.expired}
             </span>
             <span className="min-w-0 truncate border-l border-border pl-2">
-              {current
-                ? [modelName(current.model), state(current), effort(current)].join(" · ")
-                : copy.missing}
+              {statusHeadline(current, snapshot.updatedAt, fresh)}
             </span>
             <span className="ms-auto hidden shrink-0 tabular-nums @md:inline">
               {copy.local(day, summary.total)}
@@ -327,7 +334,7 @@ export function LocalModelPanel(props: {
                       run.status === "failed" && "text-destructive",
                     )}
                   >
-                    {state(run)}
+                    {fresh ? state(run) : copy.atSample + state(run)}
                   </span>
                   <span className="col-start-2 text-2xs @xl:col-start-auto">
                     {effortDetail(run)}

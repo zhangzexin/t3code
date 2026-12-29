@@ -97,6 +97,8 @@ it("refreshes the active task, expires an unchanged feed and stops after unmount
   expect(toggle.element().textContent).toContain("运行中 · 强度未知");
   await advance(12000);
   expect(toggle.element().textContent).toContain("已过期");
+  expect(toggle.element().textContent).toContain("上次采集");
+  expect(toggle.element().textContent).not.toContain("运行中");
   sample = null;
   await advance(2000);
   expect(toggle.element().textContent).toContain("暂无数据");
